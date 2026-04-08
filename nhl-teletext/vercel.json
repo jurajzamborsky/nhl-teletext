@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/api/scores", "destination": "/api/scores" },
+    { "source": "/api/standings", "destination": "/api/standings" },
+    { "source": "/api/scoring", "destination": "/api/scoring" }
+  ]
+}

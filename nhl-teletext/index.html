@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NHL Teletext</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:#1a1a1a;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:20px 10px;font-family:'Share Tech Mono','Courier New',monospace;}
+  .tv-frame{background:#2a2a2a;border-radius:16px;padding:18px 16px 22px;box-shadow:0 0 0 4px #444,0 0 0 8px #222,0 10px 40px rgba(0,0,0,.8);width:100%;max-width:680px;}
+  .screen{background:#000;position:relative;overflow:hidden;border:3px solid #111;border-radius:4px;}
+  .screen::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,.12) 3px,rgba(0,0,0,.12) 4px);pointer-events:none;z-index:100;}
+  .tt-header{display:flex;justify-content:space-between;align-items:center;background:#0000cc;padding:4px 10px;font-size:15px;font-weight:bold;letter-spacing:1px;}
+  .tt-header .brand{color:#ffff00;}
+  .tt-header .pgnum{color:#00ffff;font-size:20px;}
+  .tt-header .clock{color:#fff;}
+  .tt-topbar{background:#cc0000;color:#ffff00;text-align:center;padding:3px 0;font-size:14px;letter-spacing:4px;font-weight:bold;}
+  .tt-nav{display:flex;border-bottom:2px solid #222;}
+  .tt-nav-btn{flex:1;border:none;cursor:pointer;font-family:'Share Tech Mono',monospace;font-size:13px;font-weight:bold;padding:5px 2px;text-align:center;letter-spacing:1px;}
+  .tt-nav-btn:hover{filter:brightness(1.3);}
+  .tt-nav-btn.p261{background:#0000aa;color:#fff;}
+  .tt-nav-btn.p262{background:#00aa00;color:#fff;}
+  .tt-nav-btn.p263{background:#aa5500;color:#fff;}
+  .tt-nav-btn.active{color:#ffff00;}
+  .tt-content{padding:8px 10px;min-height:420px;font-size:14px;line-height:1.55;}
+  .tt-section-title{color:#00ffff;font-weight:bold;padding:4px 0 2px;border-bottom:1px solid #224;margin-bottom:4px;letter-spacing:1px;font-size:13px;}
+  .tt-game{display:grid;grid-template-columns:110px 1fr 100px;padding:2px 0;border-bottom:1px dotted #1a1a1a;}
+  .tt-game .teams{color:#fff;font-size:13px;}
+  .tt-game .score{color:#ffff00;font-weight:bold;text-align:center;font-size:15px;letter-spacing:2px;}
+  .tt-game .status{color:#888;font-size:12px;text-align:right;}
+  .tt-game.live .score{color:#ff4444;animation:pulse 1.5s infinite;}
+  .tt-game.live .teams{color:#ffaa00;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+  .tt-div-header{background:#004400;color:#00ff00;padding:2px 6px;margin:6px 0 2px;font-size:12px;letter-spacing:2px;font-weight:bold;}
+  .tt-standings-hdr,.tt-standings-row{display:grid;grid-template-columns:24px 38px 1fr 26px 26px 26px 26px 34px;font-size:12px;padding:1px 2px;gap:2px;}
+  .tt-standings-hdr span{color:#00cccc;font-weight:bold;}
+  .tt-standings-row span{color:#eee;}
+  .tt-standings-row:nth-child(even){background:#0a0a0a;}
+  .tt-standings-row .pts{color:#ffff00;font-weight:bold;}
+  .tt-standings-row .wins{color:#44ff44;}
+  .tt-standings-row .loss{color:#ff5555;}
+  .tt-standings-row .ot{color:#ffaa00;}
+  .tt-standings-row .rank{color:#666;}
+  .tt-standings-row .team-abbr{color:#00aaff;}
+  .tt-scoring-hdr,.tt-scoring-row{display:grid;grid-template-columns:28px 160px 38px 30px 30px 30px 34px;font-size:12px;padding:1px 2px;gap:2px;}
+  .tt-scoring-hdr span{color:#00cccc;font-weight:bold;}
+  .tt-scoring-row span{color:#eee;}
+  .tt-scoring-row:nth-child(even){background:#0a0a0a;}
+  .tt-scoring-row .pts{color:#ffff00;font-weight:bold;}
+  .tt-scoring-row.slovak span{color:#ffff00;}
+  .tt-scoring-row .rank{color:#666;}
+  .tt-legend{margin-top:8px;font-size:11px;color:#888;border-top:1px solid #222;padding-top:4px;}
+  .tt-legend .sk{color:#ffff00;}
+  .tt-nodata{color:#555;padding:20px 0;text-align:center;font-size:13px;}
+  .tt-date-label{color:#888;font-size:12px;margin-bottom:6px;letter-spacing:1px;}
+  .tt-loading{color:#666;text-align:center;padding:40px 0;font-size:14px;letter-spacing:2px;}
+  .tt-loading span{animation:blink .8s step-end infinite;}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+  .tt-error{color:#ff4444;padding:20px 10px;}
+  .tt-footer{background:#0a0a0a;border-top:1px solid #111;padding:4px 10px;display:flex;justify-content:space-between;font-size:11px;color:#444;letter-spacing:1px;}
+  .tt-footer .updated{color:#336633;}
+  .remote{display:flex;justify-content:center;gap:12px;margin-top:14px;}
+  .remote-btn{width:50px;height:32px;border:2px solid #555;border-radius:6px;background:#333;color:#ddd;font-family:monospace;font-size:13px;font-weight:bold;cursor:pointer;box-shadow:0 3px 0 #111;transition:all .1s;}
+  .remote-btn:hover{background:#444;}
+  .remote-btn:active{transform:translateY(2px);box-shadow:0 1px 0 #111;}
+  .remote-btn.r261{border-color:#00c;color:#88f;}
+  .remote-btn.r262{border-color:#060;color:#8f8;}
+  .remote-btn.r263{border-color:#700;color:#f88;}
+  @media(max-width:480px){
+    .tt-scoring-hdr,.tt-scoring-row{grid-template-columns:24px 120px 32px 26px 26px 26px 28px;}
+    .tt-standings-hdr,.tt-standings-row{grid-template-columns:22px 32px 1fr 22px 22px 22px 22px 28px;}
+    .tt-game{grid-template-columns:90px 1fr 80px;}
+  }
+</style>
+</head>
+<body>
+<div class="tv-frame">
+  <div class="screen">
+    <div class="tt-header">
+      <span class="brand">★ MARKÍZA</span>
+      <span class="pgnum" id="pgnum">261</span>
+      <span class="clock" id="clock">--:--:--</span>
+    </div>
+    <div class="tt-topbar">N H L &nbsp; T E L E T E X T</div>
+    <div class="tt-nav">
+      <button class="tt-nav-btn p261 active" onclick="showPage(261)">261 VÝSLEDKY</button>
+      <button class="tt-nav-btn p262" onclick="showPage(262)">262 TABUĽKA</button>
+      <button class="tt-nav-btn p263" onclick="showPage(263)">263 BODOVANIE</button>
+    </div>
+    <div class="tt-content" id="content">
+      <div class="tt-loading"><span>█</span> NAČÍTAVAM...</div>
+    </div>
+    <div class="tt-footer">
+      <span>NHL TELETEXT 2025-26</span>
+      <span class="updated" id="updated">—</span>
+    </div>
+  </div>
+  <div class="remote">
+    <button class="remote-btn r261" onclick="showPage(261)">261</button>
+    <button class="remote-btn r262" onclick="showPage(262)">262</button>
+    <button class="remote-btn r263" onclick="showPage(263)">263</button>
+  </div>
+</div>
+
+<script>
+const SLOVAK_FRAGMENTS = [
+  'slafkovsk','nemec','ruzic','pospisil','pospis',
+  'kelemen','fehervary','regenda','cehlarik','panik','hajek'
+];
+
+function isSlovak(fn, ln) {
+  const name = (fn + ' ' + ln).toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  return SLOVAK_FRAGMENTS.some(f => name.includes(f));
+}
+
+let currentPage = 261;
+
+// Clock
+setInterval(() => {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('sk-SK');
+}, 1000);
+document.getElementById('clock').textContent = new Date().toLocaleTimeString('sk-SK');
+
+function setUpdated() {
+  document.getElementById('updated').textContent =
+    'aktualizácia: ' + new Date().toLocaleTimeString('sk-SK', {hour:'2-digit',minute:'2-digit'});
+}
+
+function showPage(page) {
+  currentPage = page;
+  document.getElementById('pgnum').textContent = page;
+  document.querySelectorAll('.tt-nav-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`.tt-nav-btn.p${page}`).classList.add('active');
+  document.getElementById('content').innerHTML = '<div class="tt-loading"><span>█</span> NAČÍTAVAM...</div>';
+  if (page === 261) loadScores();
+  else if (page === 262) loadStandings();
+  else if (page === 263) loadScoring();
+}
+
+async function get(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+// ── 261 VÝSLEDKY ──────────────────────────────────────────────────────────────
+async function loadScores() {
+  try {
+    const data = await get('/api/scores');
+    const date = data._date || new Date().toISOString().split('T')[0];
+    const dateObj = new Date(date + 'T12:00:00');
+    const label = dateObj.toLocaleDateString('sk-SK', {weekday:'long',day:'numeric',month:'long'}).toUpperCase();
+    const games = data.games || [];
+
+    const live  = games.filter(g => ['LIVE','CRIT'].includes(g.gameState));
+    const final = games.filter(g => ['OFF','FINAL'].includes(g.gameState));
+    const pre   = games.filter(g => ['FUT','PRE'].includes(g.gameState));
+
+    let html = `<div class="tt-section-title">● NHL VÝSLEDKY</div><div class="tt-date-label">${label}</div>`;
+
+    if (!games.length) {
+      html += '<div class="tt-nodata">Žiadne zápasy.</div>';
+    }
+
+    if (live.length) {
+      html += '<div class="tt-section-title" style="color:#ff5555;border-color:#ff2222;">⚡ PRÁVE SA HRAJE</div>';
+      live.forEach(g => {
+        const per = g.periodDescriptor?.number ? `${g.periodDescriptor.number}. per.` : '';
+        const clk = g.clock?.timeRemaining || '';
+        html += gameRow(g, `${per} ${clk}`.trim(), 'live');
+      });
+    }
+    if (final.length) {
+      html += '<div class="tt-section-title">✓ KONEČNÝ VÝSLEDOK</div>';
+      final.forEach(g => {
+        const lt = g.gameOutcome?.lastPeriodType;
+        const sfx = lt==='OT' ? ' — PP' : lt==='SO' ? ' — SN' : '';
+        html += gameRow(g, 'KONIEC'+sfx, 'final');
+      });
+    }
+    if (pre.length) {
+      html += '<div class="tt-section-title" style="color:#555;">○ PLÁNOVANÉ</div>';
+      pre.forEach(g => {
+        const t = g.startTimeUTC
+          ? new Date(g.startTimeUTC).toLocaleTimeString('sk-SK',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Bratislava'})
+          : '--:--';
+        html += gameRow(g, t+' SEČ', 'pre');
+      });
+    }
+
+    document.getElementById('content').innerHTML = html;
+    setUpdated();
+  } catch(e) {
+    document.getElementById('content').innerHTML = `<div class="tt-error">■ CHYBA: ${e.message}</div>`;
+  }
+}
+
+function gameRow(g, statusText, cls) {
+  const away = g.awayTeam?.abbrev || '???';
+  const home = g.homeTeam?.abbrev || '???';
+  const aS = g.awayTeam?.score ?? '–';
+  const hS = g.homeTeam?.score ?? '–';
+  const has = g.awayTeam?.score !== undefined;
+  const score = has ? `${aS} : ${hS}` : '– : –';
+  return `<div class="tt-game ${cls}">
+    <span class="teams">${away} — ${home}</span>
+    <span class="score">${score}</span>
+    <span class="status">${statusText}</span>
+  </div>`;
+}
+
+// ── 262 TABUĽKA ───────────────────────────────────────────────────────────────
+async function loadStandings() {
+  try {
+    const data = await get('/api/standings');
+    const teams = data.standings || [];
+    const divMap = {};
+    teams.forEach(t => {
+      const k = `${t.conferenceName||'?'} — ${t.divisionName||'?'}`;
+      (divMap[k] = divMap[k]||[]).push(t);
+    });
+    const ORDER = [
+      'Eastern Conference — Atlantic Division',
+      'Eastern Conference — Metropolitan Division',
+      'Western Conference — Central Division',
+      'Western Conference — Pacific Division',
+    ];
+    const keys = ORDER.filter(k=>divMap[k]).concat(Object.keys(divMap).filter(k=>!ORDER.includes(k)));
+    const hdr = `<div class="tt-standings-hdr"><span>#</span><span>TÍM</span><span></span><span>Z</span><span>V</span><span>P</span><span>POR</span><span>BODY</span></div>`;
+
+    let html = '<div class="tt-section-title">● NHL TABUĽKA — SEZÓNA 2025/26</div>';
+    keys.forEach(key => {
+      const div = [...(divMap[key]||[])].sort((a,b)=>(b.points||0)-(a.points||0));
+      const label = key.split('— ').pop().toUpperCase();
+      html += `<div class="tt-div-header">▸ ${label}</div>${hdr}`;
+      div.forEach((t,i) => {
+        const name = (t.teamName?.default||'').split(' ').pop().substring(0,12);
+        const abbr = t.teamAbbrev?.default||'?';
+        html += `<div class="tt-standings-row">
+          <span class="rank">${i+1}.</span>
+          <span class="team-abbr">${abbr}</span>
+          <span>${name}</span>
+          <span>${t.gamesPlayed||0}</span>
+          <span class="wins">${t.wins||0}</span>
+          <span class="loss">${t.losses||0}</span>
+          <span class="ot">${t.otLosses||0}</span>
+          <span class="pts">${t.points||0}</span>
+        </div>`;
+      });
+    });
+    document.getElementById('content').innerHTML = html;
+    setUpdated();
+  } catch(e) {
+    document.getElementById('content').innerHTML = `<div class="tt-error">■ CHYBA: ${e.message}</div>`;
+  }
+}
+
+// ── 263 BODOVANIE ─────────────────────────────────────────────────────────────
+async function loadScoring() {
+  try {
+    const data = await get('/api/scoring');
+    const players = data.points || [];
+    const hdr = `<div class="tt-scoring-hdr"><span>#</span><span>HRÁČ</span><span>TÍM</span><span>Z</span><span>G</span><span>A</span><span>BODY</span></div>`;
+    let html = `<div class="tt-section-title">● KANADSKÉ BODOVANIE — TOP 50</div>${hdr}`;
+    let hasSlovak = false;
+
+    players.slice(0,50).forEach((p,i) => {
+      const fn = p.firstName?.default||'';
+      const ln = p.lastName?.default||'';
+      const name = `${fn} ${ln}`.trim();
+      const slovak = isSlovak(fn, ln);
+      if (slovak) hasSlovak = true;
+      const cls = slovak ? 'tt-scoring-row slovak' : 'tt-scoring-row';
+      const flag = slovak ? '🇸🇰 ' : '   ';
+      html += `<div class="${cls}">
+        <span class="rank">${i+1}.</span>
+        <span>${flag}${name.substring(0,18)}</span>
+        <span>${p.teamAbbrev||'?'}</span>
+        <span>${p.gamesPlayed||0}</span>
+        <span>${p.goals||0}</span>
+        <span>${p.assists||0}</span>
+        <span class="pts">${p.points||0}</span>
+      </div>`;
+    });
+
+    html += hasSlovak
+      ? '<div class="tt-legend"><span class="sk">■ žltá = slovenský hráč 🇸🇰</span></div>'
+      : '<div class="tt-legend">V Top 50 momentálne žiadny slovenský hráč.</div>';
+
+    document.getElementById('content').innerHTML = html;
+    setUpdated();
+  } catch(e) {
+    document.getElementById('content').innerHTML = `<div class="tt-error">■ CHYBA: ${e.message}</div>`;
+  }
+}
+
+showPage(261);
+</script>
+</body>
+</html>
